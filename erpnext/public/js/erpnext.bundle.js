@@ -37,5 +37,6 @@ import "./financial_statements.js";
 import "./web_components_container.js"
 import "./sales_trends_filters.js";
 import "./purchase_trends_filters.js";
+import "./rybbit_analytics.js";
 
 // import { sum } from 'frappe/public/utils/util.js'
