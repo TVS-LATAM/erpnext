@@ -110,6 +110,10 @@ def confirm_manual_payment(
 		"payment_confirmation": payment_confirmation,
 		"payment_details": payment_details or "",
 		"array_payment": [{k: known[i].get(k) for k in PAYMENT_FIELDS} for i in wanted],
+		# Transition only: the AWS handler deployed before CHATBOT-1470 posts to this URL after it
+		# records the payments; without it the payments are stored but never reported to the ERP.
+		# Read here, never from the browser. The fixed handler ignores it and uses its own URL.
+		"confirm_payment_webhook": frappe.db.get_single_value("Rest Config", "confirm_payment_webhook"),
 	}
 	response = _post_rest_signed(CONFIRM_ROUTE, payload)
 	if not response.ok:

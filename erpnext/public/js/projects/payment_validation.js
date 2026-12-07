@@ -523,7 +523,7 @@ async function handlePaymentConfirmation(frm, values, data) {
 				frappe.msgprint({
 					title: "Error",
 					indicator: "red",
-					message: "An error occurred while processing the payment: " + error.message
+					message: "An error occurred while processing the payment: " + (error.message || "see the message above")
 				});
 			}
 		},
@@ -588,7 +588,7 @@ async function validateBankTransferPayment(frm) {
 		frappe.msgprint({
 			title: "Error",
 			indicator: "red",
-			message: "An error occurred while validating the payment: " + error.message
+			message: "An error occurred while validating the payment: " + (error.message || "see the message above")
 		});
 	}
 }
