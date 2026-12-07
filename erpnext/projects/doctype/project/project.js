@@ -1368,28 +1368,14 @@ async function insertResendPaymentLink(frm) {
 				fields: [],
 				primary_action_label: __("Send"),
 				primary_action: async function () {
-					const { aws_url } = await frappe.db.get_doc('Queue Settings')
-					const url = `${aws_url}project/quality-approved`;
-					const obj = {
-						"name": frm.doc.name,
-					};
-
-					fetch(url, {
-						method: 'POST',
-						headers: {
-							'Content-Type': 'application/json',
-						},
-						body: JSON.stringify(obj),
+					// The ERP server checks the user's permission and signs the call to AWS; the AWS route
+					// refuses unsigned requests (CHATBOT-1450).
+					frappe.call({
+						method: 'erpnext.projects.doctype.project.project.resend_payment_link',
+						args: { name: frm.doc.name },
+						freeze: true,
 					})
-						.then(async (response) => {
-							if (!response.ok) {
-								// Manejo de error basado en el estado de la respuesta
-								const errorMessage = await response.text();
-								throw new Error(`HTTP error ${response.status}: ${errorMessage}`);
-							}
-							return response
-						})
-						.then((data) => {
+						.then(() => {
 							frappe.show_alert({
 								message: __('Message sent successfully'),
 								indicator: 'green'
@@ -1402,7 +1388,6 @@ async function insertResendPaymentLink(frm) {
 							}, 10);
 							console.error('Error:', error);
 						});
-
 
 					d.hide();
 				},
@@ -1425,26 +1410,23 @@ async function onClick(frm, spinner, field, lang, fieldType = 'diagnose_result')
 	}
 	spinner.removeAttribute('hidden')
 
-	const { aws_url } = await frappe.db.get_doc('Queue Settings')
-
-	if (!aws_url) return
-
-	// Determine the API endpoint and field content based on fieldType
-
-	const apiEndpoint = `${aws_url}project/translate-field`;
-	let fieldContent = frm.doc[fieldType];
-
-	let requestBody = {
-		project_name: frm.docname,
-		language: lang,
-		content: fieldContent,
-		field_name: fieldType
-	};
-
-	const response = await fetch(apiEndpoint, {
-		method: "POST",
-		body: JSON.stringify(requestBody)
-	}).then(res => res.json())
+	// The ERP server checks the user's permission on the Project and signs the call to AWS; the AWS
+	// route refuses unsigned requests (CHATBOT-1450).
+	let response = {};
+	try {
+		const r = await frappe.call({
+			method: 'frappe.integrations.tvs_aws.translate_field',
+			args: {
+				project_name: frm.docname,
+				language: lang,
+				content: frm.doc[fieldType],
+				field_name: fieldType
+			}
+		});
+		response = (r && r.message) || {};
+	} catch (error) {
+		console.error('Translation failed:', error);
+	}
 
 	spinner.setAttribute('hidden', 'true')
 

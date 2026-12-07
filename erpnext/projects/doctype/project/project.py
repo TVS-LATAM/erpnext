@@ -576,6 +576,25 @@ def get_users_for_project(doctype, txt, searchfield, start, page_len, filters):
 	)
 
 
+@frappe.whitelist(methods=["POST"])
+def resend_payment_link(name: str):
+	"""Asks the AWS API to resend the payment link of a quality-approved Project to its customer.
+
+	Called by the "Resend Payment Link" button. The AWS route refuses unsigned requests, so the call
+	is made here, signed, after checking the user may edit the Project (CHATBOT-1450).
+	"""
+	from frappe.integrations.tvs_aws import post_signed
+
+	frappe.has_permission("Project", "write", name, throw=True)
+	response = post_signed("/project/quality-approved", {"name": name})
+	if not response.ok:
+		frappe.log_error(
+			title="Resend payment link failed",
+			message=f"{name}: HTTP {response.status_code} {response.text[:500]}",
+		)
+		frappe.throw(_("The payment link could not be sent (HTTP {0}).").format(response.status_code))
+
+
 @frappe.whitelist()
 def get_cost_center_name(project):
 	return frappe.db.get_value("Project", project, "cost_center")
