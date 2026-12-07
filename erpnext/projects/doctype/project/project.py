@@ -618,12 +618,17 @@ def get_queue_select(name: str):
 	frappe.has_permission("Project", "read", name, throw=True)
 	from frappe.integrations.tvs_aws import post_signed
 
-	# Runs on every Project load: a failure is logged and the select stays empty, as before.
-	response = post_signed("/queue/select", {"name": name})
-	if not response.ok:
-		frappe.log_error(title="Queue select failed", message=f"{name}: HTTP {response.status_code} {response.text[:500]}")
+	# Runs on every Project load: any failure (HTTP error, network error, missing signed Webhook,
+	# non-JSON answer) is logged and the select stays empty, as before.
+	try:
+		response = post_signed("/queue/select", {"name": name})
+		if not response.ok:
+			frappe.log_error(title="Queue select failed", message=f"{name}: HTTP {response.status_code} {response.text[:500]}")
+			return None
+		return response.json()
+	except Exception:
+		frappe.log_error(title="Queue select failed", message=f"{name}: {frappe.get_traceback()}")
 		return None
-	return response.json()
 
 
 @frappe.whitelist(methods=["POST"])
