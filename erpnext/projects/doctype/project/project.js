@@ -1248,6 +1248,15 @@ async function fetchAndPopulateVinData(frm, vin) {
 	await frm.save();
 }
 
+function arrayBufferToBase64(buffer) {
+	const bytes = new Uint8Array(buffer);
+	let binary = '';
+	for (let i = 0; i < bytes.length; i += 0x8000) {
+		binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+	}
+	return btoa(binary);
+}
+
 async function compressImageToArrayBuffer(file, { maxDimension = 1920, quality = 0.8 } = {}) {
 	const bitmap = await createImageBitmap(file);
 	const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height));
@@ -1290,17 +1299,13 @@ function insertVinCameraButton(frm, container, setLoading) {
 
 		setLoading(true);
 		try {
-			const { aws_url } = await frappe.db.get_doc('Rest Config');
+			// The ERP server checks permissions and forwards the photo to AWS signed (CHATBOT-1472).
 			const binaryData = await compressImageToArrayBuffer(file);
-			const response = await fetch(`${aws_url}/image-rekognition`, {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/octet-stream' },
-				body: binaryData
+			const r = await frappe.call({
+				method: 'erpnext.projects.vin_image.recognize_vin_image',
+				args: { image: arrayBufferToBase64(binaryData) }
 			});
-
-			if (!response.ok) throw new Error(`HTTP ${response.status}`);
-
-			const data = await response.json();
+			const data = r.message || {};
 
 			if (!data.vin) {
 				frappe.show_alert({ message: __('Could not detect a VIN in the image'), indicator: 'red' }, 5);
@@ -1311,7 +1316,7 @@ function insertVinCameraButton(frm, container, setLoading) {
 
 			await fetchAndPopulateVinData(frm, data.vin);
 		} catch (err) {
-			frappe.show_alert({ message: __('Image recognition failed: ') + err.message, indicator: 'red' }, 5);
+			frappe.show_alert({ message: __('Image recognition failed: ') + (err.message || __('see the message above')), indicator: 'red' }, 5);
 		} finally {
 			setLoading(false);
 			fileInput.value = '';
