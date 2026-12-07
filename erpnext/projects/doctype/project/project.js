@@ -1456,23 +1456,21 @@ async function onClick(frm, spinner, field, lang, fieldType = 'diagnose_result')
 async function insertUpdateQueuePositionButton(frm) {
 	const { aws_url } = await frappe.db.get_doc('Queue Settings')
 	if (!aws_url) return
-	const getSelectUrl = `${aws_url}queue/select`
-	const setPositionUrl = `${aws_url}queue/set-position`
 
+	// The ERP server checks the user's permission on the Project and signs the call to the
+	// AWS queue routes, which refuse unsigned requests (CHATBOT-1471).
 	const getSelect = (project_name) => {
-		return fetch(
-			`${getSelectUrl}?name=${project_name}`
-		).then((res) => res.json());
+		return frappe.call({
+			method: 'erpnext.projects.doctype.project.project.get_queue_select',
+			args: { name: project_name }
+		}).then((r) => r.message);
 	};
 
 	const setPosition = (data) => {
-		return fetch(setPositionUrl, {
-			method: 'POST',
-			headers: {
-				'Content-Type': 'application/json',
-			},
-			body: JSON.stringify(data)
-		})
+		return frappe.call({
+			method: 'erpnext.projects.doctype.project.project.set_queue_position',
+			args: data
+		});
 	}
 
 	const option = $('.form-page select[data-fieldname="status"]')
@@ -1489,6 +1487,10 @@ async function insertUpdateQueuePositionButton(frm) {
 	if (!frm.is_new() && doc.status === 'In queue' && !isWorkshopViewer && !isMechanic && !isJuniorMechanic) {
 		frm.add_custom_button('Change queue position', async () => {
 			const select = await getSelect(doc.name)
+			if (!select) {
+				frappe.show_alert({ message: __('The queue positions could not be loaded.'), indicator: 'red' }, 5);
+				return;
+			}
 
 			let d = new frappe.ui.Dialog({
 				title: 'Enter the new position.',
@@ -1521,6 +1523,7 @@ async function insertUpdateQueuePositionButton(frm) {
 	}
 
 	getSelect(doc.name).then((data) => {
+		if (!data) return
 		frm.set_df_property('queue_position', 'options', data.options)
 		// Only write when the position actually changed. Compared as strings because
 		// the queue service returns `current` as a number while the stored Select
