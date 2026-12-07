@@ -500,52 +500,30 @@ async function handlePaymentConfirmation(frm, values, data) {
 					return;
 				}
 
-				// 2. Calculate the total amount of quotations
-				const quotations = response.message;
-				const totalAmount = quotations.reduce((sum, q) => sum + q.grand_total, 0);
-
-				// 3. Get API configuration
-				const { aws_url, confirm_payment_webhook } = await frappe.db.get_doc("Rest Config");
-				if (!aws_url || !confirm_payment_webhook) {
-					frappe.msgprint("AWS URL or payment confirmation webhook not found");
-					return;
-				}
-
-				// 4. Prepare data to send to the API
-				const objData = {
-					confirm_payment_webhook: confirm_payment_webhook,
-					selected_method: values.confirm_method,
-					name: frm.doc.name,
-					payment_gateway: "manual",
-					total: totalAmount,
-					payment_confirmation: values.payment_confirmation,
-					payment_details: values.payment_details || "",
-					array_payment: selectedPayments.length ? selectedPayments : []
-				};
-
-				// 5. Send request to the API
-				const apiResponse = await fetch(`${aws_url}manual-confirm-payment`, {
-					method: "POST",
-					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify(objData)
+				// 2. Confirm on the ERP server. It checks the user's permission, takes the total from the
+				// approved quotations and the amounts from the bank, and calls AWS signed (CHATBOT-1470).
+				await frappe.call({
+					method: "erpnext.projects.manual_payments.confirm_manual_payment",
+					args: {
+						project: frm.doc.name,
+						confirm_method: values.confirm_method,
+						payment_confirmation: values.payment_confirmation,
+						payment_details: values.payment_details || "",
+						payment_ids: selectedPayments.map(payment => payment.id)
+					}
 				});
 
-				// 6. Handle response
-				if (apiResponse.ok) {
-					frappe.msgprint({
-						title: "Success",
-						indicator: "green",
-						message: "Payment confirmed successfully"
-					});
-					frm.reload_doc();
-				} else {
-					throw new Error("API call failed");
-				}
+				frappe.msgprint({
+					title: "Success",
+					indicator: "green",
+					message: "Payment confirmed successfully"
+				});
+				frm.reload_doc();
 			} catch (error) {
 				frappe.msgprint({
 					title: "Error",
 					indicator: "red",
-					message: "An error occurred while processing the payment: " + error.message
+					message: "An error occurred while processing the payment: " + (error.message || "see the message above")
 				});
 			}
 		},
@@ -568,27 +546,13 @@ async function validateBankTransferPayment(frm) {
 	}
 
 	try {
-		// 2. Get the API URL from configuration
-		const { aws_url } = await frappe.db.get_doc("Rest Config");
-		if (!aws_url) {
-			frappe.msgprint("AWS URL not found");
-			return;
-		}
-
-		// 3. Get payment data from the API
-		const response = await fetch(`${aws_url}manual-reconcile-payments`, {
-			method: "POST",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ name: frm.doc.name })
+		// 2. Get the bank payments through the ERP server, which checks the user's permission and
+		// calls AWS signed (CHATBOT-1470).
+		const r = await frappe.call({
+			method: "erpnext.projects.manual_payments.get_manual_payments",
+			args: { project: frm.doc.name }
 		});
-
-		if ("error" in response) {
-			frappe.msgprint(response.error);
-			return;
-		}
-
-		// 4. Process the response
-		const data = await response.json();
+		const data = r && r.message;
 
 		// Subtract partialPayment from totalToPaid if it exists
 		if (data && typeof data.partialPayment === "number" && data.partialPayment !== 0) {
@@ -624,7 +588,7 @@ async function validateBankTransferPayment(frm) {
 		frappe.msgprint({
 			title: "Error",
 			indicator: "red",
-			message: "An error occurred while validating the payment: " + error.message
+			message: "An error occurred while validating the payment: " + (error.message || "see the message above")
 		});
 	}
 }
