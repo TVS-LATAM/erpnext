@@ -576,6 +576,70 @@ def get_users_for_project(doctype, txt, searchfield, start, page_len, filters):
 	)
 
 
+@frappe.whitelist(methods=["POST"])
+def resend_payment_link(name: str):
+	"""Asks the AWS API to resend the payment link of a quality-approved Project to its customer.
+
+	Called by the "Resend Payment Link" button. The AWS route refuses unsigned requests, so the call
+	is made here, signed, after checking the user may edit the Project (CHATBOT-1450).
+	"""
+	from frappe.integrations.tvs_aws import post_signed
+
+	frappe.has_permission("Project", "write", name, throw=True)
+	response = post_signed("/project/quality-approved", {"name": name})
+	if not response.ok:
+		frappe.log_error(
+			title="Resend payment link failed",
+			message=f"{name}: HTTP {response.status_code} {response.text[:500]}",
+		)
+		frappe.throw(_("The payment link could not be sent (HTTP {0}).").format(response.status_code))
+
+
+def _post_queue_signed(route: str, payload: dict, failure_title: str):
+	from frappe.integrations.tvs_aws import post_signed
+
+	response = post_signed(route, payload)
+	if not response.ok:
+		frappe.log_error(
+			title=failure_title,
+			message=f"{payload.get('name')}: HTTP {response.status_code} {response.text[:500]}",
+		)
+		frappe.throw(_("The queue service answered HTTP {0}.").format(response.status_code))
+	return response
+
+
+@frappe.whitelist(methods=["POST"])
+def get_queue_select(name: str):
+	"""Options and current value of the queue position select of a Project.
+
+	The AWS queue route refuses unsigned requests, so the call is made here, signed, after
+	checking the user may read the Project (CHATBOT-1471).
+	"""
+	frappe.has_permission("Project", "read", name, throw=True)
+	from frappe.integrations.tvs_aws import post_signed
+
+	# Runs on every Project load: any failure (HTTP error, network error, missing signed Webhook,
+	# non-JSON answer) is logged and the select stays empty, as before.
+	try:
+		response = post_signed("/queue/select", {"name": name})
+		if not response.ok:
+			frappe.log_error(title="Queue select failed", message=f"{name}: HTTP {response.status_code} {response.text[:500]}")
+			return None
+		return response.json()
+	except Exception:
+		frappe.log_error(title="Queue select failed", message=f"{name}: {frappe.get_traceback()}")
+		return None
+
+
+@frappe.whitelist(methods=["POST"])
+def set_queue_position(name: str, new_position):
+	"""Moves a Project to another queue position ("Change queue position" button, CHATBOT-1471)."""
+	frappe.has_permission("Project", "write", name, throw=True)
+	_post_queue_signed(
+		"/queue/set-position", {"name": name, "new_position": new_position}, "Queue position update failed"
+	)
+
+
 @frappe.whitelist()
 def get_cost_center_name(project):
 	return frappe.db.get_value("Project", project, "cost_center")

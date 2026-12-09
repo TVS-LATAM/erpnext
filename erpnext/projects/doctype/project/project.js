@@ -1248,6 +1248,15 @@ async function fetchAndPopulateVinData(frm, vin) {
 	await frm.save();
 }
 
+function arrayBufferToBase64(buffer) {
+	const bytes = new Uint8Array(buffer);
+	let binary = '';
+	for (let i = 0; i < bytes.length; i += 0x8000) {
+		binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+	}
+	return btoa(binary);
+}
+
 async function compressImageToArrayBuffer(file, { maxDimension = 1920, quality = 0.8 } = {}) {
 	const bitmap = await createImageBitmap(file);
 	const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height));
@@ -1290,17 +1299,13 @@ function insertVinCameraButton(frm, container, setLoading) {
 
 		setLoading(true);
 		try {
-			const { aws_url } = await frappe.db.get_doc('Rest Config');
+			// The ERP server checks permissions and forwards the photo to AWS signed (CHATBOT-1472).
 			const binaryData = await compressImageToArrayBuffer(file);
-			const response = await fetch(`${aws_url}/image-rekognition`, {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/octet-stream' },
-				body: binaryData
+			const r = await frappe.call({
+				method: 'erpnext.projects.vin_image.recognize_vin_image',
+				args: { image: arrayBufferToBase64(binaryData) }
 			});
-
-			if (!response.ok) throw new Error(`HTTP ${response.status}`);
-
-			const data = await response.json();
+			const data = r.message || {};
 
 			if (!data.vin) {
 				frappe.show_alert({ message: __('Could not detect a VIN in the image'), indicator: 'red' }, 5);
@@ -1311,7 +1316,7 @@ function insertVinCameraButton(frm, container, setLoading) {
 
 			await fetchAndPopulateVinData(frm, data.vin);
 		} catch (err) {
-			frappe.show_alert({ message: __('Image recognition failed: ') + err.message, indicator: 'red' }, 5);
+			frappe.show_alert({ message: __('Image recognition failed: ') + (err.message || __('see the message above')), indicator: 'red' }, 5);
 		} finally {
 			setLoading(false);
 			fileInput.value = '';
@@ -1368,28 +1373,14 @@ async function insertResendPaymentLink(frm) {
 				fields: [],
 				primary_action_label: __("Send"),
 				primary_action: async function () {
-					const { aws_url } = await frappe.db.get_doc('Queue Settings')
-					const url = `${aws_url}project/quality-approved`;
-					const obj = {
-						"name": frm.doc.name,
-					};
-
-					fetch(url, {
-						method: 'POST',
-						headers: {
-							'Content-Type': 'application/json',
-						},
-						body: JSON.stringify(obj),
+					// The ERP server checks the user's permission and signs the call to AWS; the AWS route
+					// refuses unsigned requests (CHATBOT-1450).
+					frappe.call({
+						method: 'erpnext.projects.doctype.project.project.resend_payment_link',
+						args: { name: frm.doc.name },
+						freeze: true,
 					})
-						.then(async (response) => {
-							if (!response.ok) {
-								// Manejo de error basado en el estado de la respuesta
-								const errorMessage = await response.text();
-								throw new Error(`HTTP error ${response.status}: ${errorMessage}`);
-							}
-							return response
-						})
-						.then((data) => {
+						.then(() => {
 							frappe.show_alert({
 								message: __('Message sent successfully'),
 								indicator: 'green'
@@ -1402,7 +1393,6 @@ async function insertResendPaymentLink(frm) {
 							}, 10);
 							console.error('Error:', error);
 						});
-
 
 					d.hide();
 				},
@@ -1425,26 +1415,23 @@ async function onClick(frm, spinner, field, lang, fieldType = 'diagnose_result')
 	}
 	spinner.removeAttribute('hidden')
 
-	const { aws_url } = await frappe.db.get_doc('Queue Settings')
-
-	if (!aws_url) return
-
-	// Determine the API endpoint and field content based on fieldType
-
-	const apiEndpoint = `${aws_url}project/translate-field`;
-	let fieldContent = frm.doc[fieldType];
-
-	let requestBody = {
-		project_name: frm.docname,
-		language: lang,
-		content: fieldContent,
-		field_name: fieldType
-	};
-
-	const response = await fetch(apiEndpoint, {
-		method: "POST",
-		body: JSON.stringify(requestBody)
-	}).then(res => res.json())
+	// The ERP server checks the user's permission on the Project and signs the call to AWS; the AWS
+	// route refuses unsigned requests (CHATBOT-1450).
+	let response = {};
+	try {
+		const r = await frappe.call({
+			method: 'frappe.integrations.tvs_aws.translate_field',
+			args: {
+				project_name: frm.docname,
+				language: lang,
+				content: frm.doc[fieldType],
+				field_name: fieldType
+			}
+		});
+		response = (r && r.message) || {};
+	} catch (error) {
+		console.error('Translation failed:', error);
+	}
 
 	spinner.setAttribute('hidden', 'true')
 
@@ -1474,23 +1461,21 @@ async function onClick(frm, spinner, field, lang, fieldType = 'diagnose_result')
 async function insertUpdateQueuePositionButton(frm) {
 	const { aws_url } = await frappe.db.get_doc('Queue Settings')
 	if (!aws_url) return
-	const getSelectUrl = `${aws_url}queue/select`
-	const setPositionUrl = `${aws_url}queue/set-position`
 
+	// The ERP server checks the user's permission on the Project and signs the call to the
+	// AWS queue routes, which refuse unsigned requests (CHATBOT-1471).
 	const getSelect = (project_name) => {
-		return fetch(
-			`${getSelectUrl}?name=${project_name}`
-		).then((res) => res.json());
+		return frappe.call({
+			method: 'erpnext.projects.doctype.project.project.get_queue_select',
+			args: { name: project_name }
+		}).then((r) => r.message);
 	};
 
 	const setPosition = (data) => {
-		return fetch(setPositionUrl, {
-			method: 'POST',
-			headers: {
-				'Content-Type': 'application/json',
-			},
-			body: JSON.stringify(data)
-		})
+		return frappe.call({
+			method: 'erpnext.projects.doctype.project.project.set_queue_position',
+			args: data
+		});
 	}
 
 	const option = $('.form-page select[data-fieldname="status"]')
@@ -1507,6 +1492,10 @@ async function insertUpdateQueuePositionButton(frm) {
 	if (!frm.is_new() && doc.status === 'In queue' && !isWorkshopViewer && !isMechanic && !isJuniorMechanic) {
 		frm.add_custom_button('Change queue position', async () => {
 			const select = await getSelect(doc.name)
+			if (!select) {
+				frappe.show_alert({ message: __('The queue positions could not be loaded.'), indicator: 'red' }, 5);
+				return;
+			}
 
 			let d = new frappe.ui.Dialog({
 				title: 'Enter the new position.',
@@ -1539,6 +1528,7 @@ async function insertUpdateQueuePositionButton(frm) {
 	}
 
 	getSelect(doc.name).then((data) => {
+		if (!data) return
 		frm.set_df_property('queue_position', 'options', data.options)
 		// Only write when the position actually changed. Compared as strings because
 		// the queue service returns `current` as a number while the stored Select
