@@ -1465,9 +1465,8 @@ function show_builder_dialog(frm, bundle) {
 // ---------------------------------------------------------------------------
 // Send a submitted Quotation by email.
 // Shows a "Send by Email" button once the Quotation is submitted (docstatus 1).
-// The recipient is resolved from the linked Project's customer; on confirm we
-// POST to {aws_url}quotation/send-email (aws_url from the Rest Config doctype),
-// which sends the SendGrid dynamic template on the backend.
+// The recipient is resolved from the linked Project's customer; on confirm the ERP
+// server calls AWS, signed (erpnext.selling.quotation_messages).
 // ---------------------------------------------------------------------------
 frappe.ui.form.on("Quotation", {
 	refresh(frm) {
@@ -1502,41 +1501,16 @@ function send_quotation_by_email(frm) {
 		});
 }
 
-async function post_quotation_send_email(frm, recipient) {
-	const { aws_url } = await frappe.db.get_doc("Rest Config");
-	if (!aws_url) {
-		frappe.msgprint(__("Set the AWS URL in Rest Config first."));
-		return;
-	}
-	const url = `${aws_url}quotation/send-email`;
-	const payload = {
-		doctype: "Quotation",
-		name: frm.doc.name,
-		email: recipient,
-		party_name: frm.doc.party_name,
-		customer_name: frm.doc.customer_name,
-		project: frm.doc.project_name,
-		grand_total: frm.doc.grand_total,
-	};
-
-	frappe.dom.freeze(__("Sending..."));
-	fetch(url, {
-		method: "POST",
-		headers: { "Content-Type": "application/json" },
-		body: JSON.stringify(payload),
-	})
-		.then((response) => {
-			frappe.dom.unfreeze();
-			if (!response.ok) {
-				throw new Error(`HTTP ${response.status}`);
-			}
-			frappe.show_alert({ message: __("Quotation sent to {0}", [recipient]), indicator: "green" }, 7);
-		})
-		.catch((error) => {
-			frappe.dom.unfreeze();
-			frappe.show_alert({ message: __("An error occurred while sending the email"), indicator: "red" }, 10);
-			console.error("Error:", error);
-		});
+function post_quotation_send_email(frm, recipient) {
+	// A failure is shown by frappe.call with the server's message.
+	frappe.call({
+		method: "erpnext.selling.quotation_messages.send_by_email",
+		args: { name: frm.doc.name },
+		freeze: true,
+		freeze_message: __("Sending..."),
+		callback: () =>
+			frappe.show_alert({ message: __("Quotation sent to {0}", [recipient]), indicator: "green" }, 7),
+	});
 }
 
 const RESEND_APPROVAL_ALLOWED_STATUSES = [
@@ -1554,38 +1528,17 @@ async function insertResendQuotationApprovalButton(frm) {
 				title: __("The message and quotation attached will be sent to the client for approval"),
 				fields: [],
 				primary_action_label: __("Send"),
-				primary_action: async function () {
-					const { aws_url } = await frappe.db.get_doc('Queue Settings')
-					const url = `${aws_url}quotation/created`;
-					const obj = {
-						"party_name": frm.doc.party_name,
-						"customer_name": frm.doc.customer_name,
-						"doctype": "Quotation",
-						"name": frm.doc.name,
-						"grand_total": frm.doc.grand_total
-					};
-					fetch(url, {
-						method: 'POST',
-						headers: {
-							'Content-Type': 'application/json',
-						},
-						body: JSON.stringify(obj)
-					})
-						.then(() => {
-							frappe.show_alert({
-								message: __('Message sent'),
-								indicator: 'green'
-							}, 10);
-						})
-						.catch((error) => {
-							frappe.show_alert({
-								message: __('An error occurred while sending the message'),
-								indicator: 'red'
-							}, 10);
-							console.error('Error:', error);
-						});
-
+				primary_action: function () {
 					d.hide();
+					// A failure is shown by frappe.call with the server's message.
+					frappe.call({
+						method: "erpnext.selling.quotation_messages.resend_approval",
+						args: { name: frm.doc.name },
+						freeze: true,
+						freeze_message: __("Sending..."),
+						callback: () =>
+							frappe.show_alert({ message: __('Message sent'), indicator: 'green' }, 10),
+					});
 				},
 				secondary_action_label: __("Cancel"),
 				secondary_action: function () {

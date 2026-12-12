@@ -630,8 +630,7 @@ def get_quotation_recipient(name: str):
 	"""Return the email the Quotation would be sent to (Project's customer).
 
 	Used by the "Send by Email" button to show the recipient for confirmation.
-	The actual send is performed by the backend endpoint POST /quotation/send-email
-	(see quotation.js), which handles the SendGrid dynamic template.
+	The actual send is erpnext.selling.quotation_messages.send_by_email.
 	"""
 	doc = frappe.get_doc("Quotation", name)
 	doc.check_permission("read")
