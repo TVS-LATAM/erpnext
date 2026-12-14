@@ -13,10 +13,12 @@ labour jobs needed, and propose reviewable line items per job:
 See get_standard_labour_hours() and get_item_insights() for the underlying data.
 """
 
+import json
 import re
 
 import frappe
 from frappe import _
+from frappe.integrations.tvs_aws import SIGNATURE_HEADER, get_signing_secret, sign_body
 
 # Manuren DSG family (DQ250, DL382, ...) lives inside Project.dsg_model, e.g.
 # "DQ250_1, DQ250_2, DQ250_3" or "DQ381_DQ380". Project.dsg_code is the VAG code
@@ -420,6 +422,10 @@ def cross_reference_oe_pns(oe_pns):
 
 	Returns (results, error). `results` is the list of per-oe_pn entries from the
 	service (each with an `oem_pn` array); `error` is a message string on failure.
+
+	The AWS route answers only requests signed like a Frappe webhook (CHATBOT-1486),
+	so the body is signed with the secret of the signed Webhook that targets the
+	Rest Config host. A missing secret is a soft failure like any other.
 	"""
 	oe_pns = [p for p in (oe_pns or []) if p and str(p).strip()]
 	if not oe_pns:
@@ -433,7 +439,9 @@ def cross_reference_oe_pns(oe_pns):
 	try:
 		import requests
 
-		resp = requests.post(url, json={"oe_pns": oe_pns}, timeout=15)
+		body = json.dumps({"oe_pns": oe_pns}).encode("utf8")
+		headers = {"Content-Type": "application/json", SIGNATURE_HEADER: sign_body(get_signing_secret(base), body)}
+		resp = requests.post(url, data=body, headers=headers, timeout=15)
 		resp.raise_for_status()
 		return (resp.json() or {}).get("results", []), None
 	except Exception as e:  # noqa: BLE001 — surface any failure as a soft message + fallback
