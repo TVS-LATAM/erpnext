@@ -20,16 +20,19 @@ ANSWERED_STATUSES = ("Approved", "Declined")
 RESEND_APPROVAL_STATUSES = ("Draft", "Open", "Replied", "Partially Ordered", "Partially Paid")
 
 
-def _send(post, route: str, payload: dict) -> None:
-	"""Throws unless AWS accepts the message, so the user never sees a false "sent"."""
+def _send(post, route: str, payload: dict, error_title: str = "Quotation message failed") -> None:
+	"""Throws unless AWS accepts the message, so the user never sees a false "sent".
+
+	Also used for Sales Invoice messages, which log under their own error_title.
+	"""
 	try:
 		response = post(route, payload)
 	except requests.RequestException:
-		frappe.log_error(title="Quotation message failed", message=frappe.get_traceback())
+		frappe.log_error(title=error_title, message=frappe.get_traceback())
 		frappe.throw(_("No answer from the message service. Check whether the customer received the message before sending it again."))
 	if not response.ok:
 		frappe.log_error(
-			title="Quotation message failed",
+			title=error_title,
 			message=f"{payload['name']} {route}: HTTP {response.status_code} {response.text[:500]}",
 		)
 		frappe.throw(_("The message could not be sent (HTTP {0}).").format(response.status_code))

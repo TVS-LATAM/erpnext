@@ -1205,3 +1205,33 @@ function refreshSalesInvoicesFields(frm) {
 	frm.trigger("calculate_taxes_and_totals");
 	frm.refresh_fields(['rate', 'total', 'grand_total', 'net_total']);
 }
+
+// ---------------------------------------------------------------------------
+// Shows "Resend Invoice" on a paid Sales Invoice. On confirm the ERP server asks AWS,
+// signed, to send the invoice to the customer again by email and WhatsApp
+// (erpnext.accounts.sales_invoice_messages). It replaces the "Resend Whatsapp" Client
+// Script, which called AWS unsigned from the browser and has been refused since CHATBOT-1451.
+// ---------------------------------------------------------------------------
+frappe.ui.form.on("Sales Invoice", {
+	refresh(frm) {
+		if (frm.doc.docstatus !== 1 || frm.doc.is_return || frm.doc.status !== "Paid") {
+			return;
+		}
+		frm.add_custom_button(__("Resend Invoice"), () => resend_sales_invoice(frm));
+	},
+});
+
+function resend_sales_invoice(frm) {
+	frappe.confirm(
+		__("Send invoice {0} to {1} again, by email and WhatsApp?", [frm.doc.name, frm.doc.customer_name]),
+		() =>
+			// A failure is shown by frappe.call with the server's message.
+			frappe.call({
+				method: "erpnext.accounts.sales_invoice_messages.resend_invoice",
+				args: { name: frm.doc.name },
+				freeze: true,
+				freeze_message: __("Sending..."),
+				callback: () => frappe.show_alert({ message: __("Invoice sent"), indicator: "green" }, 7),
+			})
+	);
+}
