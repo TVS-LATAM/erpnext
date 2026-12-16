@@ -123,10 +123,10 @@
   resolved "https://registry.npmjs.org/@tsconfig/node16/-/node16-1.0.4.tgz"
   integrity sha512-vxhUy4J8lyeyinH7Azl1pdd43GJhZH/tP2weN8TntQblOY+A0XbT8DJk1/oCPuOOyg/Ja757rG0CgHcWC8OfMA==
 
-"@tvsgroup/erp-calendar@^0.6.35":
-  version "0.6.35"
-  resolved "https://registry.yarnpkg.com/@tvsgroup/erp-calendar/-/erp-calendar-0.6.35.tgz#2ea161ddecbf3f16a223050b5e62229b0fd56481"
-  integrity sha512-hP0k4ZhcPOkfdypdmq+3k6wZTiBMS0DFczDTvYP7ijx4MfxI7Ge666DogSqvP0j5CeWGu6EtXYAN9cThcKqoyg==
+"@tvsgroup/erp-calendar@0.6.38":
+  version "0.6.38"
+  resolved "https://registry.yarnpkg.com/@tvsgroup/erp-calendar/-/erp-calendar-0.6.38.tgz#f2e49b478be93e8af0fdc84b18060acff12cd4df"
+  integrity sha512-x/R+eOZ8O/7cjpX3cb61RIM/e3o9QZLOHUjyNuPqyREWQ1mwvPUXH286SGqnDKfg/ONZC0PITVZ+8hK8e8uIjA==
   dependencies:
     "@fullcalendar/core" "^6.1.9"
     "@fullcalendar/daygrid" "^6.1.9"
