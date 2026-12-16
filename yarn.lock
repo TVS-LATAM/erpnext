@@ -123,10 +123,10 @@
   resolved "https://registry.npmjs.org/@tsconfig/node16/-/node16-1.0.4.tgz"
   integrity sha512-vxhUy4J8lyeyinH7Azl1pdd43GJhZH/tP2weN8TntQblOY+A0XbT8DJk1/oCPuOOyg/Ja757rG0CgHcWC8OfMA==
 
-"@tvsgroup/erp-calendar@^0.6.33":
-  version "0.6.33"
-  resolved "https://registry.yarnpkg.com/@tvsgroup/erp-calendar/-/erp-calendar-0.6.33.tgz#2f9085244335a23fb24e36990e3ac4e8e0698685"
-  integrity sha512-7QNXb60ZtwKgM/oy064YrVNu+GlYl6olenkX8BquCDSItxTLK3wKfKtYTUqzDK2pu0xPy4mpQUxu7EngLVLpLQ==
+"@tvsgroup/erp-calendar@^0.6.35":
+  version "0.6.35"
+  resolved "https://registry.yarnpkg.com/@tvsgroup/erp-calendar/-/erp-calendar-0.6.35.tgz#2ea161ddecbf3f16a223050b5e62229b0fd56481"
+  integrity sha512-hP0k4ZhcPOkfdypdmq+3k6wZTiBMS0DFczDTvYP7ijx4MfxI7Ge666DogSqvP0j5CeWGu6EtXYAN9cThcKqoyg==
   dependencies:
     "@fullcalendar/core" "^6.1.9"
     "@fullcalendar/daygrid" "^6.1.9"
@@ -143,7 +143,7 @@
 
 "@tvsgroup/erp-quotation-items@^0.1.11":
   version "0.1.11"
-  resolved "https://registry.npmjs.org/@tvsgroup/erp-quotation-items/-/erp-quotation-items-0.1.11.tgz"
+  resolved "https://registry.yarnpkg.com/@tvsgroup/erp-quotation-items/-/erp-quotation-items-0.1.11.tgz#5fb71993a102a03210cfade9de956cbfcf2c4fdc"
   integrity sha512-ntuHaqj36jUc52BkSGtIB774Ky6K5Zf1U7ckRZg143tVeaTf5h3RqW2d7FjIvUEkJV1hmjq41PNmxTQApkNsXg==
   dependencies:
     pinia "^2.1.7"
