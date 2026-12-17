@@ -9,7 +9,6 @@ import frappe
 from frappe import _, throw
 from frappe.model.document import Document
 from frappe.utils import formatdate, getdate, today
-from frappe.integrations.utils import make_post_request
 
 
 class OverlapError(frappe.ValidationError):
@@ -42,9 +41,6 @@ class HolidayList(Document):
 
 	def before_save(self):
 		print("self", self.name)
-		config = frappe.get_single("Whatsapp Config")
-		aws_url = config.aws_url
-		
 		if self.name == "Remote diagnosis blocked":
 			return
 
@@ -59,11 +55,11 @@ class HolidayList(Document):
 
 		if added_rows :
 			for row in added_rows:
-				self.switch_holiday_status(row, aws_url)
+				self.switch_holiday_status(row)
 
 		if deleted_rows:
 			for row in deleted_rows:
-				self.switch_holiday_status(row, aws_url)
+				self.switch_holiday_status(row)
 
 	def validate(self):
 		self.validate_days()
@@ -71,13 +67,11 @@ class HolidayList(Document):
 		self.validate_duplicate_date()
 		self.sort_holidays()
 
-	def switch_holiday_status(self, date: str, aws_url: str):
-		url = f"{aws_url}/appointments/fixed-appointments"
-		make_post_request(
-			url,
-			headers={"Content-Type": "application/json"},
-			data=json.dumps({"date":date}),
-		)
+	def switch_holiday_status(self, date: str):
+		# Signed since CHATBOT-1451: the chat-bot route refuses unsigned calls.
+		from erpnext.projects.appointments_calendar import FIXED_APPOINTMENTS_ROUTE, send_calendar_change
+
+		send_calendar_change(FIXED_APPOINTMENTS_ROUTE, {"date": date})
 
 	@frappe.whitelist()
 	def get_weekly_off_dates(self):

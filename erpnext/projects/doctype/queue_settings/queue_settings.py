@@ -1,12 +1,18 @@
 # Copyright (c) 2024, Frappe Technologies Pvt. Ltd. and contributors
 # For license information, please see license.txt
 
-import frappe
-from frappe import _
-from frappe.model.document import Document
-from frappe.integrations.utils import make_post_request
 import json
 
+import frappe
+import requests
+from frappe import _
+from frappe.integrations.tvs_aws import (
+	REQUEST_TIMEOUT_SECONDS,
+	SIGNATURE_HEADER,
+	get_signing_secret,
+	sign_body,
+)
+from frappe.model.document import Document
 
 
 class QueueSettings(Document):
@@ -34,12 +40,33 @@ class QueueSettings(Document):
 
 	def on_update(self):
 		if self.aws_url:
-			url = f"{self.aws_url}/queue-settings/updated"
-			data = self.as_dict(convert_dates_to_str=True)
+			self.notify_aws()
 
-			make_post_request(
-				url,
-				headers={"Content-Type": "application/json"},
-				data=json.dumps(data),
+	def notify_aws(self):
+		"""Sends the settings to AWS, signed (CHATBOT-1451): /queue-settings/updated rewrites the
+		queue's capacity, lanes and vacation mode, so AWS refuses unsigned calls. A failure throws,
+		which rolls the save back, as make_post_request did before."""
+		aws_url = self.aws_url.rstrip("/")
+		body = json.dumps(self.as_dict(convert_dates_to_str=True)).encode("utf8")
+		headers = {
+			"Content-Type": "application/json",
+			SIGNATURE_HEADER: sign_body(get_signing_secret(aws_url), body),
+		}
+		try:
+			response = requests.post(
+				f"{aws_url}/queue-settings/updated",
+				data=body,
+				headers=headers,
+				timeout=REQUEST_TIMEOUT_SECONDS,
 			)
+		except requests.RequestException:
+			frappe.log_error(title="Queue Settings sync failed", message=frappe.get_traceback())
+			frappe.throw(_("The queue service could not be reached, so the settings were not saved."))
+		if not response.ok:
+			frappe.log_error(
+				title="Queue Settings sync failed",
+				message=f"HTTP {response.status_code} {response.text[:500]}",
+			)
+			frappe.throw(_("The queue service refused the settings (HTTP {0}).").format(response.status_code))
+
 	pass
